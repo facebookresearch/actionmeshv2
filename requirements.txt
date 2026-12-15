@@ -1,0 +1,24 @@
+# Install PyTorch >= 2.4 and torchvision first, for your CUDA version:
+# https://pytorch.org/get-started
+# diso and gsplat (3D Gaussians only) compile against PyTorch: installed apart (README)
+numpy
+opencv-python-headless
+Pillow
+scipy
+scikit-image
+trimesh
+fast_simplification
+tqdm
+safetensors
+huggingface_hub
+transformers<5
+diffusers<0.37  # 0.37+ fails to import with PyTorch 2.4
+# Imported by TripoSG
+einops
+jaxtyping
+typeguard
+omegaconf
+# Imported by TripoSplat
+tensordict<0.15
+# Rendering only (mesh and 3D Gaussians)
+imageio[ffmpeg]

@@ -1,0 +1,14 @@
+[project]
+name = "actionmeshv2"
+version = "0.0.1"
+authors = [{name = "Remy Sabathier", email = "ucabrs9@ucl.ac.uk"}]
+requires-python = ">=3.10"
+dependencies = []
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = [".", "third_party/TripoSG"]
+include = ["actionmeshv2*", "triposg*"]

@@ -1,0 +1,9 @@
+[submodule "third_party/TripoSG"]
+	path = third_party/TripoSG
+	url = https://github.com/VAST-AI-Research/TripoSG.git
+[submodule "third_party/TripoSplat"]
+	path = third_party/TripoSplat
+	url = https://github.com/VAST-AI-Research/TripoSplat.git
+[submodule "third_party/TripoSplat-Training"]
+	path = third_party/TripoSplat-Training
+	url = https://github.com/runjie-yan/TripoSplat-Training.git
