@@ -296,6 +296,8 @@ class MeshDeformation:
         dtype, out_dtype = torch.float64, start_translations.dtype
         num_frames, num_joints = start_translations.shape[:2]
         K = targets.shape[1]
+        if edges.shape[0] == 0:
+            return start_rotations, start_translations
         device = joint_rest_positions.device
         rest = joint_rest_positions.to(dtype)
         src, dst = edges[:, 0], edges[:, 1]
@@ -549,7 +551,7 @@ class _GeodesicTable:
             rows = rows[~(self._kth(rows, n, k) < radius * (1 - 1e-6))]
             if len(rows) == 0:
                 return
-            radius = 1.5 * radius if 1.5 * radius < size else np.inf
+            radius = 1.5 * radius if radius > 0 and 1.5 * radius < size else np.inf
             if np.isfinite(radius):
                 gap, _ = cKDTree(self.vertices[rows]).query(
                     self.vertices[self.sources[:n]], distance_upper_bound=radius
