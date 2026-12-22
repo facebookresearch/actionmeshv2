@@ -180,9 +180,11 @@ their work available:
 ## Citation
 
 ```bibtex
-@article{ActionMeshV2,
+@article{sabathier2026actionmeshv2,
   author = {Remy Sabathier and David Novotny and Niloy J. Mitra and Tom Monnier},
-  title = {ActionMeshV2: Self-Supervised 3D Shape Factorization for Long 4D Generation},
-  year = {2026},
+  title = {{ActionMeshV2}: Self-Supervised 3D Shape Factorization for Long {4D} Generation},
+  journal = {arXiv},
+  volume = {2612.29558},
+  year = {2026}
 }
 ```
