@@ -236,7 +236,7 @@ def morph_glb(
     meshes = gltf["meshes"]
     attributes = primitive["attributes"]
     base_vertices = _read_accessor(gltf, binary, attributes["POSITION"])
-    faces = _read_accessor(gltf, binary, primitive["indices"]).reshape(-1, 3)
+    faces = _triangle_faces(gltf, binary, primitive)
     vertices = np.asarray(vertices, dtype=np.float32)
     if vertices.shape[1:] != base_vertices.shape:
         raise ValueError(
@@ -392,7 +392,7 @@ def _load_skinned_glb(glb: bytes) -> tuple[np.ndarray, np.ndarray, float]:
     primitive = gltf["meshes"][0]["primitives"][0]
     attributes = primitive["attributes"]
     rest = _read_accessor(gltf, binary, attributes["POSITION"]).astype(np.float64)
-    faces = _read_accessor(gltf, binary, primitive["indices"]).reshape(-1, 3)
+    faces = _triangle_faces(gltf, binary, primitive)
     groups = range(sum(key.startswith("JOINTS_") for key in attributes))
     joints = np.concatenate(
         [_read_accessor(gltf, binary, attributes[f"JOINTS_{i}"]) for i in groups], 1
@@ -485,7 +485,7 @@ def _load_morph_glb(glb: bytes) -> tuple[np.ndarray, np.ndarray, float]:
     gltf, binary = _unpack_glb(glb)
     primitive = gltf["meshes"][0]["primitives"][0]
     base = _read_accessor(gltf, binary, primitive["attributes"]["POSITION"])
-    faces = _read_accessor(gltf, binary, primitive["indices"]).reshape(-1, 3)
+    faces = _triangle_faces(gltf, binary, primitive)
     offsets = [
         _read_accessor(gltf, binary, t["POSITION"]) for t in primitive["targets"]
     ]
@@ -612,6 +612,18 @@ def _unpack_glb(glb: bytes) -> tuple[dict[str, Any], bytes]:
         bin_length, _ = struct.unpack_from("<II", glb, 20 + json_length)
         binary = glb[28 + json_length : 28 + json_length + bin_length]
     return gltf, binary
+
+
+def _triangle_faces(
+    gltf: dict[str, Any], binary: bytes, primitive: dict[str, Any]
+) -> np.ndarray:
+    """Read triangle indices, implicit in vertex order for non-indexed meshes."""
+    if "indices" in primitive:
+        return _read_accessor(gltf, binary, primitive["indices"]).reshape(-1, 3)
+    if primitive.get("mode", 4) != 4:  # glTF TRIANGLES
+        raise ValueError("only triangles are supported for non-indexed meshes")
+    count = gltf["accessors"][primitive["attributes"]["POSITION"]]["count"]
+    return np.arange(count).reshape(-1, 3)
 
 
 def _read_accessor(gltf: dict[str, Any], binary: bytes, index: int) -> np.ndarray:
