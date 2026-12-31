@@ -108,7 +108,7 @@ def fit_to_box(points: torch.Tensor, extent: float) -> torch.Tensor:
     scale = float(extent / ((hi - lo + 1e-6) / 2).amax())
     matrix = torch.eye(4, dtype=torch.float64)
     matrix[:3, :3] *= scale
-    matrix[:3, 3] = -scale * center.detach().double().cpu()
+    matrix[:3, 3] = -scale * center.detach().cpu().double()
     return matrix
 
 

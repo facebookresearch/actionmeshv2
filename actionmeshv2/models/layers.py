@@ -77,6 +77,8 @@ def on_device(
             module.to("cpu")
         if device.type == "cuda":
             torch.cuda.empty_cache()
+        elif device.type == "mps":
+            torch.mps.empty_cache()
 
 
 def fetch_weights(
