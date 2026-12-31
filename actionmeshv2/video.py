@@ -38,10 +38,17 @@ def load_frames(
 
     Args:
         path: Video file or folder of images.
-        start_frame: First frame kept.
-        stride: Keep one frame in ``stride``.
-        max_frames: Keep at most this many frames (None: all).
+        start_frame: Zero-based index of the first frame kept.
+        stride: Positive step between frames.
+        max_frames: Positive frame limit (None: all).
     """
+    if start_frame < 0:
+        raise ValueError("start_frame must be nonnegative")
+    if stride < 1:
+        raise ValueError("stride must be positive")
+    if max_frames is not None and max_frames < 1:
+        raise ValueError("max_frames must be positive")
+
     if os.path.isdir(path):
         names = sorted(
             (
@@ -132,11 +139,22 @@ def _crop_square(
     """RGBA crop of a frame to an (x0, y0, x1, y1) box, padded with transparent pixels
     to a square with a margin of ``padding`` times its side."""
     x0, y0, x1, y1 = box
-    side = max(x1 - x0, y1 - y0)
-    pad_x = int(side * padding) + (side - (x1 - x0)) // 2
-    pad_y = int(side * padding) + (side - (y1 - y0)) // 2
+    width, height = x1 - x0, y1 - y0
+    side = max(width, height)
+    margin = int(side * padding)
+    extra_x, extra_y = side - width, side - height
+    left, top = extra_x // 2, extra_y // 2
     crop = np.asarray(frame.convert("RGBA"))[y0:y1, x0:x1]
-    return Image.fromarray(np.pad(crop, ((pad_y, pad_y), (pad_x, pad_x), (0, 0))))
+    return Image.fromarray(
+        np.pad(
+            crop,
+            (
+                (margin + top, margin + extra_y - top),
+                (margin + left, margin + extra_x - left),
+                (0, 0),
+            ),
+        )
+    )
 
 
 def on_white(frame: Image.Image) -> Image.Image:
