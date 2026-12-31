@@ -229,7 +229,7 @@ def morph_glb(
 
     Returns:
         The animated GLB. If the primitive has normals, they are morphed too
-        (smoothed across vertices duplicated along UV seams).
+        (smoothed across UV seams with matching source normals).
     """
     gltf, binary = _unpack_glb(source_glb)
     primitive, mesh_node = _single_primitive(gltf)
@@ -245,14 +245,16 @@ def morph_glb(
 
     normals = base_normals = None
     if "NORMAL" in attributes:
-        # Accumulate on positions welded across UV seams, so that both copies of a
-        # seam vertex get the same normal.
+        base_normals = _read_accessor(gltf, binary, attributes["NORMAL"])
+        # UV seam copies can share a normal. Hard edge copies must stay separate.
+        normal_groups = np.concatenate((base_vertices, base_normals), axis=1)
         _, first, welded = np.unique(
-            base_vertices, axis=0, return_index=True, return_inverse=True
+            normal_groups, axis=0, return_index=True, return_inverse=True
         )
         welded = welded.reshape(-1)
         normals = _vertex_normals(vertices[:, first], welded[faces])[:, welded]
-        base_normals = _read_accessor(gltf, binary, attributes["NORMAL"])
+        at_rest = np.all(vertices == base_vertices, axis=(1, 2))
+        normals[at_rest] = base_normals
 
     builder = _BinaryBuilder(binary, gltf["bufferViews"], gltf["accessors"])
     primitive["targets"] = []
