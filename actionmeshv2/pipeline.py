@@ -73,6 +73,16 @@ logger: logging.Logger = logging.getLogger("actionmeshv2")
 REPRESENTATIONS = ("mesh", "gaussians")
 
 
+def validate_mps_workflow(
+    device: str | torch.device, representation: str, *, extracts_mesh: bool = False
+) -> None:
+    """Report unsupported MPS workflows before loading their models."""
+    if torch.device(device).type == "mps" and (
+        representation != "mesh" or extracts_mesh
+    ):
+        raise ValueError("MPS supports animation with a supplied mesh")
+
+
 @dataclass
 class ActionMeshV2Config:
     """Inference settings (the defaults are the paper's)."""
@@ -89,7 +99,8 @@ class ActionMeshV2Config:
     guidance_scale: float = 1.4  # classifier-free guidance on the video
     # Precision
     dtype: torch.dtype = torch.bfloat16  # autocast: video encoder, decoupler, coupler
-    motion_dtype: torch.dtype | None = None  # autocast: motion model attentions
+    # autocast: motion model attentions (None: float32, or float16 on a Mac)
+    motion_dtype: torch.dtype | None = None
     tf32: bool = True  # TF32 float32 matmuls, set for the whole process
     # Run
     seed: int = 42
@@ -133,7 +144,7 @@ class ActionMeshV2:
             (``VAST-AI/TripoSG`` layout) for meshes, TripoSplat (``VAST-AI/TripoSplat``
             layout) for 3D Gaussians.
         representation: Representation of the assets (``REPRESENTATIONS``).
-        device: Inference device; every model and tensor follows it.
+        device: Inference device (e.g. "cuda", "cuda:1", "mps").
         config: Inference settings.
         verbose: Log each stage and show progress bars.
     """
@@ -152,8 +163,12 @@ class ActionMeshV2:
         self.dinov2_dir = dinov2_dir
         self.backbone_dir = backbone_dir
         self.device = torch.device(device)
+        validate_mps_workflow(self.device, representation)
         self.config = config or ActionMeshV2Config()
         self.verbose = verbose
+        self.motion_dtype = self.config.motion_dtype or (
+            torch.float16 if self.device.type == "mps" else None
+        )
         torch.backends.cuda.matmul.allow_tf32 = self.config.tf32
         if verbose and not logger.handlers:
             handler = logging.StreamHandler()
@@ -201,8 +216,8 @@ class ActionMeshV2:
                 weights (3D Gaussians only).
             local_dir: Download folder (``<local_dir>/<repository>``). Default: the
                 Hugging Face cache (``~/.cache/huggingface``, or ``$HF_HOME``).
-            device: Inference device (e.g. "cuda", "cuda:1"); every model and
-                tensor follows it.
+            device: Inference device (e.g. "cuda", "cuda:1", "mps"). MPS supports
+                animating supplied meshes with a CPU deformation solve.
             verbose: Log each stage and show progress bars.
             config: Overrides of ``ActionMeshV2Config`` fields, e.g.
                 ``mesh=MeshConfig(face_decimation=50_000)``.
@@ -212,6 +227,7 @@ class ActionMeshV2:
             raise ValueError(
                 f"representation must be one of {REPRESENTATIONS}, got {representation!r}"
             )
+        validate_mps_workflow(device, representation)
         actionmeshv2_files = [
             "config.json",
             "LICENSE.txt",
@@ -238,8 +254,9 @@ class ActionMeshV2:
             couple: Also the coupler (``couple``); a representation whose ``animate``
                 decodes every frame (3D Gaussians) always loads it.
         """
-        self._load_animation_models()
         representation = self.representation
+        validate_mps_workflow(self.device, representation.name, extracts_mesh=generate or couple)
+        self._load_animation_models()
         if generate:
             with self._stage("Loading the image-to-3D models"):
                 _ = representation.image_to_3d  # loaded on first access
@@ -268,6 +285,7 @@ class ActionMeshV2:
             ``GaussiansAnimation``.
         """
         config, representation = self.config, self.representation
+        validate_mps_workflow(self.device, representation.name, extracts_mesh=asset is None)
         if len(frames) < config.window_size:
             raise ValueError(
                 f"at least {config.window_size} frames are needed, got {len(frames)}"
@@ -307,8 +325,8 @@ class ActionMeshV2:
         # 4. Animated asset, in the frame of the input asset.
         asset_from_model = torch.linalg.inv(reference.model_from_asset)
         rotation = asset_from_model[:3, :3] / asset_from_model[:3, 0].norm()
-        node_positions = transform_points(positions.double().cpu(), asset_from_model)
-        node_rotations = rotation @ rotations.double().cpu() @ rotation.T
+        node_positions = transform_points(positions.cpu().double(), asset_from_model)
+        node_rotations = rotation @ rotations.cpu().double() @ rotation.T
         animation = Animation(
             node_positions=node_positions.float().numpy(),
             node_rotations=node_rotations.float().numpy(),
@@ -435,7 +453,7 @@ class ActionMeshV2:
                 identity[None].expand(n, -1, -1),
                 nodes_ref[None].expand(n, -1, -1),
                 self.representation.name,
-                dtype=self.config.motion_dtype,
+                dtype=self.motion_dtype,
             )
 
         return velocity
@@ -463,7 +481,7 @@ class ActionMeshV2:
             identity=identity.cpu(),
             node_indices=reference.asset_indices[node_indices.cpu().numpy()],
             node_positions=transform_points(
-                nodes_ref.double().cpu(), asset_from_model
+                nodes_ref.cpu().double(), asset_from_model
             ).numpy(),
             model_from_asset=reference.model_from_asset,
         )
@@ -486,6 +504,7 @@ class ActionMeshV2:
         Returns:
             (T,) decoded assets in the asset frame: new meshes, or ``Gaussians``.
         """
+        validate_mps_workflow(self.device, self.representation.name, extracts_mesh=True)
         model_positions = transform_points(
             torch.as_tensor(positions, dtype=torch.float64),
             factorization.model_from_asset,

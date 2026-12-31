@@ -419,22 +419,24 @@ class MeshRepresentation(Representation):
         skinning by the joints is solved on the reference (model frame), then applied
         to the input mesh in the asset frame."""
         welded, deformation = reference.welded, self.config.deformation
+        # MPS cannot run the double-precision deformation solve.
+        device = torch.device("cpu") if self.device.type == "mps" else self.device
         mesh = welded.source if welded is not None else reference.mesh
         edges = welded.edges() if welded is not None else reference.mesh.edges_unique
         solved = deformation.solve(  # of the reference, in the model frame
             np.asarray(reference.mesh.vertices),
             edges,
-            node_indices,
-            positions,
-            rotations,
+            node_indices.to(device),
+            positions.to(device),
+            rotations.to(device),
         )
         if welded is not None:  # each input vertex takes its welded vertex's joints
             solved = solved.for_vertices(
-                torch.as_tensor(welded.vertex_map, device=self.device)
+                torch.as_tensor(welded.vertex_map, device=device)
             )
         skinning = solved.transformed(torch.linalg.inv(reference.model_from_asset))
         vertices = skinning.deform(
-            torch.as_tensor(mesh.vertices, device=self.device),
+            torch.as_tensor(mesh.vertices, device=device),
             deformation.frames_per_batch,
         )
         return MeshAnimation(

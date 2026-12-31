@@ -27,7 +27,12 @@ import argparse
 import logging
 import os
 
-from actionmeshv2.pipeline import ActionMeshV2, ActionMeshV2Config, REPRESENTATIONS
+from actionmeshv2.pipeline import (
+    ActionMeshV2,
+    ActionMeshV2Config,
+    REPRESENTATIONS,
+    validate_mps_workflow,
+)
 from actionmeshv2.representations.base import DEFAULT_FPS
 from actionmeshv2.representations.gaussians.representation import check_gaussians_file
 from actionmeshv2.representations.mesh.representation import (
@@ -135,7 +140,7 @@ def _parser() -> argparse.ArgumentParser:
         "--seed", type=int, default=42, help="Random seed (default: %(default)s)"
     )
     run.add_argument(
-        "--device", default="cuda", help="e.g. cuda:1 (default: %(default)s)"
+        "--device", default="cuda", help="e.g. cuda:1 or mps (default: %(default)s)"
     )
     run.add_argument(
         "--low_vram",
@@ -150,6 +155,9 @@ def _parser() -> argparse.ArgumentParser:
 def _check_files(args: argparse.Namespace) -> None:
     """Raise before anything is loaded if the asset or the output folder would be
     refused."""
+    validate_mps_workflow(
+        args.device, args.representation, extracts_mesh=args.asset is None
+    )
     if os.path.isfile(args.output):
         raise ValueError(f"--output must be a folder, {args.output} is a file")
     if args.asset is not None:
